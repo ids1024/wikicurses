@@ -122,8 +122,11 @@ def parseDisambig(html):
     soup = bs4.BeautifulSoup(html, 'lxml')
     for i in soup.find_all(True, class_=skipclass):
         i.decompose()
-    sections[''] = _processDisambigSection(soup)
+    sections[''] = _processDisambigSection(
+        soup.find('h2').find_all_previous('ul')
+        if soup.find('h2') else
+        soup)
     for i in soup.find_all('h2'):
         if i.text not in ('Contents', 'See also'):
-            sections[i.text] = _processDisambigSection(i.next_siblings)
+            sections[i.text] = _processDisambigSection(i.parent.next_siblings)
     return sections
