@@ -24,32 +24,45 @@ def setTerminalWindowTitle(title):
     print('\33]0;' + title + ' - wikicurses\a')
 
 
-def tabComplete(text, matches):
+def tabComplete(text, matches, base=None, reverse=False):
     if not matches:
         return text
-    matches = sorted(matches, key=len)
-    if matches[0] == text and len(matches) > 1:
-        match = matches[1]
+    for i, match in enumerate(matches):
+        if match == text:
+            break
     else:
-        match = matches[0]
-    return match
+        return matches[0] if not reverse else matches[-1]
+    if reverse:
+        i -= 1
+    else:
+        i += 1
+    if i >= len(matches) or i < 0:
+        if base is None or base in matches:
+            return matches[0] if not reverse else matches[-1]
+        return base
+    return matches[i]
 
 
 class SearchBox(urwid.Edit):
     title = "Search"
+    _suggestions = None
+    _base_text = None
 
     def keypress(self, size, key):
         if key == 'enter':
             closeOverlay()
             openPage(self.edit_text)
-        elif key == 'tab':
-            matches = wiki.search_sugestions(self.edit_text)
-            match = tabComplete(self.edit_text, matches)
+        elif key in ['tab', 'shift tab']:
+            if self._suggestions is None:
+                self._base_text = self.edit_text
+                self._suggestions = wiki.search_sugestions(self._base_text)
+            match = tabComplete(self.edit_text, self._suggestions, base=self._base_text, reverse=(key == 'shift tab'))
             self.edit_text = match
             self.edit_pos = len(match)
         elif key == 'esc':
             closeOverlay()
         else:
+            self._suggestions = None
             return super().keypress(size, key)
 
 
@@ -197,6 +210,8 @@ class Feeds(SelectorBox):
 class Ex(urwid.Edit):
     mode = None
     highlighted = ''
+    _suggestions = None
+    _base_text = None
 
     def highlightText(self, text):
         self.highlighted = text
@@ -210,9 +225,11 @@ class Ex(urwid.Edit):
             if self.mode == 'search':
                 self.highlightText(self.previous_highlight)
             self.exitexmode()
-        elif key == 'tab' and self.mode == 'ex':
-            matches = [i for i in cmds if i.startswith(self.edit_text)]
-            match = tabComplete(self.edit_text, matches)
+        elif key in ['tab', 'shift tab'] and self.mode == 'ex':
+            if self._suggestions is None:
+                self._base_text = self.edit_text
+                self._suggestions = [i for i in cmds if i.startswith(self._base_text)]
+            match = tabComplete(self.edit_text, self._suggestions, base=self._base_text, reverse=(key == 'shift tab'))
             self.edit_text = match
             self.edit_pos = len(match)
         elif key == 'enter':
@@ -224,6 +241,7 @@ class Ex(urwid.Edit):
                 self.highlightText(self.edit_text)
             self.exitexmode()
         else:
+            self._suggestions = None
             returnval = super().keypress(size, key)
             # Highlight after running super().keypress() so that edit_text is
             # up to date.
@@ -236,11 +254,13 @@ class Ex(urwid.Edit):
         self.set_edit_text('')
         mainwidget.set_focus('body')
         self.mode = None
+        self._suggestions = None
 
     def enterexmode(self):
         mainwidget.set_focus('footer')
         self.set_caption(':')
         self.mode = 'ex'
+        self._suggestions = None
 
     def entersearchmode(self):
         self.previous_highlight = self.highlighted
